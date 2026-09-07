@@ -37,21 +37,6 @@ project_root/
 - **시점**: 자치구 단위 2021년 1분기~2026년 1분기, 행정동 단위는 2025년 4분기까지만 공개되어 두 레벨의 분석 시점이 약 1개 분기 어긋나 있음
 - 용량 문제로 원본 CSV·ZIP 파일은 저장소에 포함하지 않았습니다(`.gitignore`에 `data/raw` 등록). 분석을 재현하려면 서울 열린데이터광장에서 원본을 내려받아 위 경로에 위치시켜야 합니다.
 
-## 실행 방법
-
-```
-# 방법 A: uv 사용 (권장 — pyproject.toml/uv.lock 기준)
-uv sync
-
-# 방법 B: pip 사용
-pip install -r requirements.txt
-
-# data/raw/ 아래 원본 데이터 준비 후
-
-# 노트북 실행 (Jupyter)
-uv run jupyter lab notebooks/1.0-eda.ipynb
-```
-
 ## 분석 파이프라인
 
 1. **`1.0-eda.ipynb`** — 데이터 이해(이 데이터를 고른 이유, 행과 컬럼의 의미), 결측치·이상치 점검, 대상 변수(카페1개당 평균매출) 분포, 변수 간 관계 탐색, 상권 변화 지표별 매출 차이
