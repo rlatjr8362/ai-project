@@ -1,0 +1,434 @@
+# ==========================================================
+# 서울시 신규 카페 입지 분석 — 분석 코드 전체
+# 작성자: 김석호 | 엘리스 ABA 1차 프로젝트
+# ==========================================================
+
+
+# ############################################################
+# 1.0-eda.ipynb — 데이터 이해와 EDA
+# ############################################################
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+sns.set_style("whitegrid")
+# Windows에서 한글이 깨지지 않도록 폰트를 지정합니다. (다른 컴퓨터에서 실행 시 설치된 한글 폰트로 바꿔주세요)
+# 주의: sns.set_style()이 font.family를 다시 초기화하므로, 반드시 그 다음에 폰트를 지정해야 합니다.
+plt.rcParams["font.family"] = "Malgun Gothic"
+plt.rcParams["axes.unicode_minus"] = False
+
+# ------------------------------------------------------------
+# 실행 전 확인: 이 변수만 본인 컴퓨터의 프로젝트 경로로 바꿔주세요.
+# ------------------------------------------------------------
+프로젝트_루트 = r"C:\Users\seokho\Desktop\엘리스\ABA_1st_proj_수정"
+
+자치구_종합표_경로 = 프로젝트_루트 + r"\data\processed\서울_자치구_카페_종합표.csv"
+행정동_후보표_경로 = 프로젝트_루트 + r"\data\processed\서울_최종후보_행정동.csv"
+
+자치구 = pd.read_csv(자치구_종합표_경로, encoding="utf-8-sig")
+행정동 = pd.read_csv(행정동_후보표_경로, encoding="utf-8-sig")
+
+print("[자치구 종합표] 크기(행, 열):", 자치구.shape, "  <- 행 하나 = 자치구 1곳")
+print("[행정동 후보표] 크기(행, 열):", 행정동.shape, "  <- 행 하나 = 행정동 1곳")
+
+print("=== 자치구 종합표 컬럼 ===")
+print(자치구.columns.tolist())
+자치구.head(3)
+
+print("=== 행정동 후보표 컬럼 ===")
+print(행정동.columns.tolist())
+행정동.head(3)
+
+print("=== 자치구 종합표 결측치 ===")
+결측_자치구 = 자치구.isna().sum()
+print(결측_자치구[결측_자치구 > 0] if (결측_자치구>0).any() else "결측치 없음 (0개)")
+
+print("\n=== 행정동 후보표 결측치 ===")
+결측_행정동 = 행정동.isna().sum()
+print(결측_행정동[결측_행정동 > 0] if (결측_행정동>0).any() else "결측치 없음 (0개)")
+
+print("자치구 커버리지:", 자치구["자치구_코드"].nunique(), "/ 25 (서울 전체 자치구 수)")
+print("행정동표에 등장하는 자치구 수:", 행정동["자치구_코드"].nunique(), "/ 25")
+print("행정동 총 개수:", len(행정동), "  (서울시 공식 행정동 수는 대략 420~426개 사이로, 통·폐합 시점에 따라 다릅니다)")
+
+print("=== 자치구 종합표 자료형 ===")
+print(자치구.dtypes)
+print("\n=== 행정동 후보표 자료형 ===")
+print(행정동.dtypes)
+
+print("=== 카페1개당_평균매출_억원 기초통계 ===")
+print("[자치구]"); print(자치구["카페1개당_평균매출_억원"].describe())
+print("\n[행정동]"); print(행정동["카페1개당_평균매출_억원"].describe())
+
+영값 = 행정동[행정동["카페1개당_평균매출_억원"] == 0]
+print("\n행정동 중 억원 단위로 반올림하면 0.00이 되는 곳:", len(영값), "곳")
+print(영값[["행정동_코드_명", "점포_수", "당월_매출_금액", "카페1개당_평균매출_억원"]])
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
+
+axes[0].hist(자치구["카페1개당_평균매출_억원"], bins=10, color="#4C72B0", edgecolor="white")
+axes[0].axvline(자치구["카페1개당_평균매출_억원"].mean(), color="red", linestyle="--", label="평균")
+axes[0].set_title("자치구 25개 - 카페1개당 평균매출 분포")
+axes[0].set_xlabel("억원"); axes[0].set_ylabel("자치구 수"); axes[0].legend()
+
+axes[1].hist(행정동["카페1개당_평균매출_억원"], bins=30, color="#DD8452", edgecolor="white")
+axes[1].axvline(행정동["카페1개당_평균매출_억원"].mean(), color="red", linestyle="--", label="평균")
+axes[1].set_title("행정동 420개 - 카페1개당 평균매출 분포")
+axes[1].set_xlabel("억원"); axes[1].set_ylabel("행정동 수"); axes[1].legend()
+
+plt.tight_layout()
+plt.savefig(프로젝트_루트 + r"\reports\figures\EDA_대상변수_분포.png", dpi=130)
+plt.show()
+
+후보_변수 = [
+    "카페1개당_평균매출",
+    "총_직장_인구_수", "총_상주인구_수", "총_가구_수", "총_유동인구_수",
+    "집객시설_수", "지하철_역_수", "컨셉_적합도", "전체_점포_수", "운영_영업_개월_평균",
+]
+
+상관행렬 = 자치구[후보_변수].corr()
+
+fig, ax = plt.subplots(figsize=(9, 7))
+sns.heatmap(상관행렬, annot=True, fmt=".2f", cmap="coolwarm", center=0, ax=ax,
+            cbar_kws={"label": "상관계수"})
+ax.set_title("자치구 단위 - 배후 수요 지표 간 상관관계")
+plt.tight_layout()
+plt.savefig(프로젝트_루트 + r"\reports\figures\EDA_상관관계_히트맵.png", dpi=130)
+plt.show()
+
+print("=== 카페1개당_평균매출과의 상관계수 (절댓값 큰 순) ===")
+print(상관행렬["카페1개당_평균매출"].drop("카페1개당_평균매출").sort_values(key=abs, ascending=False).round(3))
+
+요약 = 자치구.groupby("상권_변화_지표_명")["카페1개당_평균매출_억원"].agg(["mean", "count"]).sort_values("mean", ascending=False)
+print(요약)
+
+fig, ax = plt.subplots(figsize=(6, 4))
+요약["mean"].plot(kind="bar", color="#55A868", ax=ax)
+ax.set_ylabel("평균 카페1개당매출(억원)")
+ax.set_title("상권 변화 지표별 평균 매출")
+plt.xticks(rotation=0)
+plt.tight_layout()
+plt.savefig(프로젝트_루트 + r"\reports\figures\EDA_상권변화지표별_매출.png", dpi=130)
+plt.show()
+
+
+# ############################################################
+# 2.0-modeling.ipynb — 모델링 (기준선 vs 개선모델 vs 대안모델 비교)
+# ############################################################
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.linear_model import LinearRegression
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import LeaveOneOut
+from sklearn.metrics import r2_score
+import statsmodels.api as sm
+from statsmodels.stats.outliers_influence import variance_inflation_factor
+
+sns.set_style("whitegrid")
+# Windows에서 한글이 깨지지 않도록 폰트를 지정합니다. (다른 컴퓨터에서 실행 시 설치된 한글 폰트로 바꿔주세요)
+# 주의: sns.set_style()이 font.family를 다시 초기화하므로, 반드시 그 다음에 폰트를 지정해야 합니다.
+plt.rcParams["font.family"] = "Malgun Gothic"
+plt.rcParams["axes.unicode_minus"] = False
+
+# ------------------------------------------------------------
+# 실행 전 확인: 이 변수만 본인 컴퓨터의 프로젝트 경로로 바꿔주세요.
+# ------------------------------------------------------------
+프로젝트_루트 = r"C:\Users\seokho\Desktop\엘리스\ABA_1st_proj_수정"
+
+종합표_경로 = 프로젝트_루트 + r"\data\processed\서울_자치구_카페_종합표.csv"
+df = pd.read_csv(종합표_경로, encoding="utf-8-sig")
+
+df["log_직장인구"] = np.log(df["총_직장_인구_수"])
+y = df["카페1개당_평균매출"].values
+
+print("표본 크기:", len(df), "개 자치구")
+df[["자치구_코드_명", "카페1개당_평균매출", "총_직장_인구_수", "log_직장인구"]].head(3)
+
+def loocv_평가(X, y, 모델_생성함수):
+    """Leave-One-Out Cross-Validation: 표본을 하나씩 빼고 예측 -> 전체 예측을 모아 R² 계산"""
+    loo = LeaveOneOut()
+    예측값 = np.zeros(len(y))
+    for train_idx, test_idx in loo.split(X):
+        모델 = 모델_생성함수()
+        모델.fit(X[train_idx], y[train_idx])
+        예측값[test_idx] = 모델.predict(X[test_idx])
+    return r2_score(y, 예측값), 예측값
+
+
+X_기준선 = df[["log_직장인구"]].values
+모델_기준선 = LinearRegression().fit(X_기준선, y)
+r2_기준선_전체 = r2_score(y, 모델_기준선.predict(X_기준선))
+r2_기준선_loocv, _ = loocv_평가(X_기준선, y, lambda: LinearRegression())
+
+print("=== 기준선 모델: log(총_직장_인구_수) 1개 변수 ===")
+print(f"전체학습 R² = {r2_기준선_전체:.4f}   |   LOOCV R² = {r2_기준선_loocv:.4f}")
+print(f"(둘의 차이 {r2_기준선_전체 - r2_기준선_loocv:.4f} -> 차이가 크지 않아 과적합 걱정은 적은 편)")
+
+후보_변수 = ["총_가구_수", "지하철_역_수", "컨셉_적합도", "운영_영업_개월_평균",
+         "전체_점포_수", "집객시설_수", "총_유동인구_수", "총_상주인구_수"]
+
+결과 = []
+for 변수 in 후보_변수:
+    X = df[["log_직장인구", 변수]].values
+    전체_R2 = r2_score(y, LinearRegression().fit(X, y).predict(X))
+    loocv_R2, _ = loocv_평가(X, y, lambda: LinearRegression())
+    결과.append({"추가한_변수": 변수, "전체학습_R2": round(전체_R2, 4), "LOOCV_R2": round(loocv_R2, 4)})
+
+탐색표 = pd.DataFrame(결과).sort_values("LOOCV_R2", ascending=False).reset_index(drop=True)
+탐색표
+
+후보_변수_2단계 = ["지하철_역_수", "컨셉_적합도", "운영_영업_개월_평균",
+            "전체_점포_수", "집객시설_수", "총_유동인구_수", "총_상주인구_수"]
+
+결과_2단계 = []
+for 변수 in 후보_변수_2단계:
+    X = df[["log_직장인구", "총_가구_수", 변수]].values
+    전체_R2 = r2_score(y, LinearRegression().fit(X, y).predict(X))
+    loocv_R2, _ = loocv_평가(X, y, lambda: LinearRegression())
+    결과_2단계.append({"추가한_변수": 변수, "전체학습_R2": round(전체_R2, 4), "LOOCV_R2": round(loocv_R2, 4)})
+
+탐색표_2단계 = pd.DataFrame(결과_2단계).sort_values("LOOCV_R2", ascending=False).reset_index(drop=True)
+탐색표_2단계
+
+후보_변수_3단계 = ["지하철_역_수", "컨셉_적합도", "운영_영업_개월_평균",
+            "전체_점포_수", "총_유동인구_수", "총_상주인구_수"]
+
+결과_3단계 = []
+for 변수 in 후보_변수_3단계:
+    X = df[["log_직장인구", "총_가구_수", "집객시설_수", 변수]].values
+    전체_R2 = r2_score(y, LinearRegression().fit(X, y).predict(X))
+    loocv_R2, _ = loocv_평가(X, y, lambda: LinearRegression())
+    결과_3단계.append({"추가한_변수": 변수, "전체학습_R2": round(전체_R2, 4), "LOOCV_R2": round(loocv_R2, 4)})
+
+탐색표_3단계 = pd.DataFrame(결과_3단계).sort_values("LOOCV_R2", ascending=False).reset_index(drop=True)
+탐색표_3단계
+
+변수_최종후보 = ["log_직장인구", "총_가구_수", "집객시설_수"]
+X_최종후보 = df[변수_최종후보].values
+기준_loocv, _ = loocv_평가(X_최종후보, y, lambda: LinearRegression())
+
+rng = np.random.default_rng(0)
+개선된_횟수 = 0
+최고_loocv = 기준_loocv
+
+for i in range(50):
+    난수_변수 = rng.normal(size=(len(y), 1))  # 카페 매출과 아무 관련 없는 순수 난수
+    X_시도 = np.hstack([X_최종후보, 난수_변수])
+    loocv_R2, _ = loocv_평가(X_시도, y, lambda: LinearRegression())
+    if loocv_R2 > 기준_loocv:
+        개선된_횟수 += 1
+    최고_loocv = max(최고_loocv, loocv_R2)
+
+print(f"기존 3변수 모델 LOOCV R² = {기준_loocv:.4f}")
+print(f"아무 의미 없는 난수를 하나씩 추가해본 50번 중, LOOCV가 우연히 더 좋아 보인 경우: {개선된_횟수}개")
+print(f"50번 중 우연히 가장 좋았던 LOOCV R² = {최고_loocv:.4f}")
+
+변수_개선 = ["log_직장인구", "총_가구_수", "집객시설_수"]
+X_개선 = df[변수_개선].values
+
+모델_개선 = LinearRegression().fit(X_개선, y)
+r2_개선_전체 = r2_score(y, 모델_개선.predict(X_개선))
+r2_개선_loocv, loocv_예측값 = loocv_평가(X_개선, y, lambda: LinearRegression())
+
+비교표 = pd.DataFrame([
+    {"모델": "기준선 (log직장인구 1개)", "전체학습_R2": round(r2_기준선_전체, 4), "LOOCV_R2": round(r2_기준선_loocv, 4)},
+    {"모델": "개선모델 (3개 변수)", "전체학습_R2": round(r2_개선_전체, 4), "LOOCV_R2": round(r2_개선_loocv, 4)},
+])
+비교표["과적합_정도(전체-LOOCV)"] = (비교표["전체학습_R2"] - 비교표["LOOCV_R2"]).round(4)
+비교표
+
+from sklearn.metrics import mean_absolute_error, mean_squared_error
+
+_, loocv_예측값_기준선 = loocv_평가(X_기준선, y, lambda: LinearRegression())
+
+def mae_만원(실제, 예측):
+    return round(mean_absolute_error(실제, 예측) / 10000, 1)
+
+def rmse_만원(실제, 예측):
+    return round(np.sqrt(mean_squared_error(실제, 예측)) / 10000, 1)
+
+지표표 = pd.DataFrame([
+    {"모델": "기준선 (log직장인구 1개)", "구분": "전체학습", "MAE(만원)": mae_만원(y, 모델_기준선.predict(X_기준선)), "RMSE(만원)": rmse_만원(y, 모델_기준선.predict(X_기준선))},
+    {"모델": "기준선 (log직장인구 1개)", "구분": "LOOCV",   "MAE(만원)": mae_만원(y, loocv_예측값_기준선),            "RMSE(만원)": rmse_만원(y, loocv_예측값_기준선)},
+    {"모델": "개선모델 (3개 변수)",     "구분": "전체학습", "MAE(만원)": mae_만원(y, 모델_개선.predict(X_개선)),      "RMSE(만원)": rmse_만원(y, 모델_개선.predict(X_개선))},
+    {"모델": "개선모델 (3개 변수)",     "구분": "LOOCV",   "MAE(만원)": mae_만원(y, loocv_예측값),                   "RMSE(만원)": rmse_만원(y, loocv_예측값)},
+])
+지표표
+
+계수표 = pd.DataFrame({
+    "변수": 변수_개선,
+    "계수": 모델_개선.coef_.round(2),
+})
+print("절편:", round(모델_개선.intercept_, 2))
+계수표
+
+X_const = sm.add_constant(df[변수_개선])
+ols_모델 = sm.OLS(y, X_const).fit()
+
+vif_df = pd.DataFrame({
+    "변수": X_const.columns,
+    "VIF": [variance_inflation_factor(X_const.values, i) for i in range(X_const.shape[1])]
+})
+vif_df = vif_df[vif_df["변수"] != "const"].reset_index(drop=True)
+print("=== 다중공선성(VIF) ===")
+print(vif_df.to_string(index=False))
+
+print("\n=== 계수 유의성 (statsmodels OLS) ===")
+유의성표 = pd.DataFrame({
+    "계수": ols_모델.params.drop("const").round(2),
+    "표준오차": ols_모델.bse.drop("const").round(2),
+    "p_value": ols_모델.pvalues.drop("const").round(4),
+    "ci_low": ols_모델.conf_int()[0].drop("const").round(2),
+    "ci_high": ols_모델.conf_int()[1].drop("const").round(2),
+})
+유의성표
+
+df["예측_카페1개당매출"] = 모델_개선.predict(X_개선)
+df["잔차"] = df["카페1개당_평균매출"] - df["예측_카페1개당매출"]
+
+print("=== 개선모델 예측 대비 실제 매출이 더 높은 지역 top5 (숨은 강세 지역) ===")
+print(df.sort_values("잔차", ascending=False)[["자치구_코드_명", "잔차"]].head(5).to_string(index=False))
+
+print("\n=== 개선모델 예측 대비 실제 매출이 더 낮은 지역 top5 ===")
+print(df.sort_values("잔차")[["자치구_코드_명", "잔차"]].head(5).to_string(index=False))
+
+모델_rf_전체 = RandomForestRegressor(n_estimators=300, random_state=42).fit(X_개선, y)
+r2_rf_전체 = r2_score(y, 모델_rf_전체.predict(X_개선))
+r2_rf_loocv, _ = loocv_평가(X_개선, y, lambda: RandomForestRegressor(n_estimators=300, random_state=42))
+
+비교표_모델종류 = pd.DataFrame([
+    {"모델": "선형회귀 (3변수)", "전체학습_R2": round(r2_개선_전체, 4), "LOOCV_R2": round(r2_개선_loocv, 4)},
+    {"모델": "랜덤포레스트 (3변수, 동일)", "전체학습_R2": round(r2_rf_전체, 4), "LOOCV_R2": round(r2_rf_loocv, 4)},
+])
+비교표_모델종류["과적합_정도(전체-LOOCV)"] = (비교표_모델종류["전체학습_R2"] - 비교표_모델종류["LOOCV_R2"]).round(4)
+비교표_모델종류
+
+fig, ax = plt.subplots(figsize=(7, 4.5))
+x_pos = np.arange(2)
+width = 0.35
+ax.bar(x_pos - width/2, 비교표_모델종류["전체학습_R2"], width, label="전체학습 R²", color="#4C72B0")
+ax.bar(x_pos + width/2, 비교표_모델종류["LOOCV_R2"], width, label="LOOCV R²", color="#DD8452")
+ax.set_xticks(x_pos)
+ax.set_xticklabels(["선형회귀\n(3변수)", "랜덤포레스트\n(3변수)"])
+ax.set_ylabel("R²")
+ax.set_title("모델 종류별 전체학습 R² vs LOOCV R² (표본 25개 기준)")
+ax.legend()
+plt.tight_layout()
+plt.savefig(프로젝트_루트 + r"\reports\figures\모델링_선형회귀_vs_랜덤포레스트.png", dpi=130)
+plt.show()
+
+저장_경로 = 프로젝트_루트 + r"\data\processed\서울_자치구_모델링결과.csv"
+df.to_csv(저장_경로, index=False, encoding="utf-8-sig")
+print("저장 완료 ->", 저장_경로)
+
+
+# ############################################################
+# 3.0-insights.ipynb — 인사이트와 최종 후보 (행정동 단위)
+# ############################################################
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import math
+
+sns.set_style("whitegrid")
+# Windows에서 한글이 깨지지 않도록 폰트를 지정합니다. (다른 컴퓨터에서 실행 시 설치된 한글 폰트로 바꿔주세요)
+# 주의: sns.set_style()이 font.family를 다시 초기화하므로, 반드시 그 다음에 폰트를 지정해야 합니다.
+plt.rcParams["font.family"] = "Malgun Gothic"
+plt.rcParams["axes.unicode_minus"] = False
+
+# ------------------------------------------------------------
+# 실행 전 확인: 이 변수만 본인 컴퓨터의 프로젝트 경로로 바꿔주세요.
+# ------------------------------------------------------------
+프로젝트_루트 = r"C:\Users\seokho\Desktop\엘리스\ABA_1st_proj_수정"
+
+행정동_경로 = 프로젝트_루트 + r"\data\processed\서울_최종후보_행정동.csv"
+자치구_모델결과_경로 = 프로젝트_루트 + r"\data\processed\서울_자치구_모델링결과.csv"
+
+행정동 = pd.read_csv(행정동_경로, encoding="utf-8-sig")
+자치구_모델결과 = pd.read_csv(자치구_모델결과_경로, encoding="utf-8-sig")
+
+print("행정동 표본:", len(행정동), "개")
+행정동[["행정동_코드_명", "점포_수", "카페1개당_평균매출_억원", "성장률", "컨셉_적합도"]].head(3)
+
+안정표본 = 행정동[행정동["점포_수"] >= 20].copy()
+print(f"전체 {len(행정동)}개 행정동 중, 점포 20개 이상(안정적 표본) {len(안정표본)}개")
+print(f"제외된 {len(행정동) - len(안정표본)}개는 카페 몇 개만으로 동네 전체를 판단하기엔 근거가 부족해 최종 후보에서 제외합니다.")
+
+Top20 = 안정표본.sort_values("카페1개당_평균매출_억원", ascending=False).head(20)
+
+print("=== 안정 표본 매출 Top20 (성장률 포함) ===")
+print(Top20[["행정동_코드_명", "점포_수", "카페1개당_평균매출_억원", "성장률"]].to_string(index=False))
+
+역성장_제외 = Top20[Top20["성장률"] < 0]
+print(f"\n이 중 역성장(성장률 < 0) 중인 곳 {len(역성장_제외)}개는 제외합니다:")
+print(역성장_제외[["행정동_코드_명", "카페1개당_평균매출_억원", "성장률"]].to_string(index=False))
+
+후보 = Top20[Top20["성장률"] >= 0].copy()
+print(f"\n최종 후보군: {len(후보)}개")
+
+사례 = 후보[후보["행정동_코드_명"].isin(["소공동", "여의동"])]
+print(사례[["행정동_코드_명", "아침_비중", "점심_비중", "저녁_비중", "컨셉_적합도"]].to_string(index=False))
+
+def 균형점수_엔트로피(아침, 점심, 저녁):
+    값 = np.array([아침, 점심, 저녁], dtype=float)
+    합계 = 값.sum()
+    if 합계 == 0:
+        return 0.0
+    확률 = 값 / 합계  # 세 시간대 비중을 "확률"처럼 취급 (합이 1이 되도록)
+    엔트로피 = -sum(p * math.log2(p) for p in 확률 if p > 0) / math.log2(3)  # 0~1로 정규화
+    return round(엔트로피 * 100, 1)
+
+후보["균형점수"] = [
+    균형점수_엔트로피(a, l, d)
+    for a, l, d in zip(후보["아침_비중"], 후보["점심_비중"], 후보["저녁_비중"])
+]
+
+후보[["행정동_코드_명", "아침_비중", "점심_비중", "저녁_비중", "컨셉_적합도", "균형점수"]].sort_values("균형점수", ascending=False)
+
+후보["순위_기존합계"] = 후보["컨셉_적합도"].rank(ascending=False, method="min").astype(int)
+후보["순위_균형점수"] = 후보["균형점수"].rank(ascending=False, method="min").astype(int)
+후보["순위변화"] = 후보["순위_기존합계"] - 후보["순위_균형점수"]
+
+비교표 = 후보[["행정동_코드_명", "컨셉_적합도", "균형점수", "순위_기존합계", "순위_균형점수", "순위변화"]].sort_values("순위_기존합계")
+비교표
+
+print("=== 표본 기준을 올려가며 균형점수 1위가 누구로 바뀌는지 ===")
+민감도_결과 = []
+for 기준 in [20, 30, 40, 50, 75, 100]:
+    부분집합 = 후보[후보["점포_수"] >= 기준]
+    if len(부분집합) == 0:
+        print(f"점포수 >= {기준}: 남는 후보 없음")
+        continue
+    선두 = 부분집합.sort_values("균형점수", ascending=False).iloc[0]
+    민감도_결과.append(선두["행정동_코드_명"])
+    print(
+        f"점포수 >= {기준:>3} (후보 {len(부분집합):>2}곳 남음) -> 1위: {선두['행정동_코드_명']} "
+        f"(균형점수 {선두['균형점수']}, 점포수 {int(선두['점포_수'])}, "
+        f"매출 {선두['카페1개당_평균매출_억원']}억원, 성장률 {선두['성장률']}%)"
+    )
+
+매출_1_2위 = 후보.sort_values("카페1개당_평균매출_억원", ascending=False).head(2)
+균형_안정승자 = 후보[후보["행정동_코드_명"] == "서초4동"]
+
+최종3곳 = pd.concat([매출_1_2위, 균형_안정승자]).drop_duplicates(subset="행정동_코드_명")
+최종3곳[["행정동_코드_명", "자치구_코드", "점포_수", "카페1개당_평균매출_억원", "성장률", "컨셉_적합도", "균형점수"]]
+
+자치구_코드_대응 = {"소공동": 11140, "잠실2동": 11710, "서초4동": 11650}
+
+교차확인 = 자치구_모델결과[자치구_모델결과["자치구_코드"].isin(자치구_코드_대응.values())][
+    ["자치구_코드", "자치구_코드_명", "카페1개당_평균매출", "예측_카페1개당매출", "잔차"]
+].copy()
+교차확인["잔차_순위(25개_자치구_중)"] = 자치구_모델결과["잔차"].rank(ascending=False, method="min")[교차확인.index].astype(int)
+교차확인.insert(0, "관련_최종후보", 교차확인["자치구_코드"].map({v: k for k, v in 자치구_코드_대응.items()}))
+교차확인
+
+최종3곳_요약 = 최종3곳[["행정동_코드_명", "점포_수", "카페1개당_평균매출_억원", "성장률", "균형점수"]].reset_index(drop=True)
+최종3곳_요약.index = ["1순위", "2순위", "3순위"]
+최종3곳_요약
